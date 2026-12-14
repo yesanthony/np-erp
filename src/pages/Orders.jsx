@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase, STATUS, OPEN_STATUS, today, fmt } from '../supabase'
+import { supabase, STATUS, OPEN_STATUS, today, fmt, originalPdfUrl } from '../supabase'
 import { useApp } from '../App'
 import { exportOrdersExcel } from '../lib/exporters'
 import OrderPaper, { loadOrderBundle } from '../components/OrderPaper'
@@ -18,13 +18,15 @@ export default function Orders() {
   const [count, setCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const [pv, setPv] = useState(null)   // 右側預覽
-  const [pvMode, setPvMode] = useState('internal')
+  const [pvMode, setPvMode] = useState('original')
   const t = today()
 
   async function preview(id) {
     if (pv?.o?.id === id) return setPv(null)
     setPv({ loading: true, o: { id } })
-    setPv(await loadOrderBundle(id))
+    const b = await loadOrderBundle(id)
+    b.pdf = b.o?.is_legacy ? await originalPdfUrl(b.o.order_no) : null
+    setPv(b)
   }
 
   function query(cols, opts) {
@@ -106,12 +108,12 @@ export default function Orders() {
         <div className="pv card">
           <div className="pvbar">
             <b>{pv.o?.order_no}</b>
-            <select value={pvMode} onChange={e => setPvMode(e.target.value)}><option value="internal">完整版</option><option value="factory">工廠版</option></select>
+            <select value={pv.pdf ? pvMode : (pvMode === 'original' ? 'internal' : pvMode)} onChange={e => setPvMode(e.target.value)}>{pv.pdf && <option value="original">原稿 PDF</option>}<option value="internal">完整版</option><option value="factory">工廠版</option></select>
             {pv.o?.order_no && <Link to={`/orders/${pv.o.id}`}><button>開啟</button></Link>}
             {pv.o?.order_no && <Link to={`/orders/new?copy=${pv.o.id}`}><button>複製</button></Link>}
             <button onClick={() => setPv(null)}>✕</button>
           </div>
-          {pv.loading ? <p className="hint">載入中…</p> : <div className="pvbody"><OrderPaper d={pv} refData={ref} mode={pvMode} /></div>}
+          {pv.loading ? <p className="hint">載入中…</p> : <div className="pvbody">{pv.pdf && pvMode === 'original' ? <iframe className="pdf" src={pv.pdf} title="原稿" /> : <OrderPaper d={pv} refData={ref} mode={pvMode === 'original' ? 'internal' : pvMode} />}</div>}
         </div>)}
       </div>
     </>

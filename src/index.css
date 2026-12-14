@@ -139,3 +139,7 @@ details summary { cursor: pointer; font-weight: 600; }
 .paper.word .pline { font-size: 13px; margin: 6px 0; }
 .paper.word .pt + div, .paper.word .pt { margin-bottom: 4px; }
 @media (max-width: 1300px) { .withpv { grid-template-columns: 1fr; } .pv { position: static; max-height: none; } }
+iframe.pdf { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+iframe.pdf.big { height: 85vh; }
+.oldbar { display: flex; gap: 10px; align-items: center; background: #fffbea; border-color: #f0d98a; }
+.oldbar input { flex: 1; }

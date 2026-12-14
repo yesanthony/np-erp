@@ -29,3 +29,10 @@ export const fmt = (n, d = 2) => (n === null || n === undefined || n === '') ? '
 
 // 嘜頭範本：{電腦編號}、{PO}
 export const fillMark = (tpl, o) => (tpl || '').replaceAll('{電腦編號}', o.order_no || '（存檔後產生）').replaceAll('{PO}', o.customer_po || '')
+
+// 舊單原始 PDF（存在 Storage 的 originals/電腦編號.pdf），沒有就回傳 null
+export async function originalPdfUrl(orderNo) {
+  if (!orderNo) return null
+  const { data, error } = await supabase.storage.from('originals').createSignedUrl(`${orderNo}.pdf`, 1800)
+  return error ? null : data.signedUrl
+}

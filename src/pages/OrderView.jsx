@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { supabase, STATUS, TEMPLATE, fmt, today } from '../supabase'
+import { supabase, STATUS, TEMPLATE, fmt, today, originalPdfUrl } from '../supabase'
 import { useApp } from '../App'
 import { exportOrderWord } from '../lib/exporters'
 import OrderPaper from '../components/OrderPaper'
@@ -11,6 +11,7 @@ export default function OrderView() {
   const [d, setD] = useState(null)
   const [mode, setMode] = useState('internal')
   const [tab, setTab] = useState('ship')
+  const [pdfUrl, setPdfUrl] = useState(null)
 
   async function load() {
     const [o, it, ch, sh, at, lg, mg] = await Promise.all([
@@ -28,6 +29,9 @@ export default function OrderView() {
       children = kids || []
       if (o.data.parent_order_id) parent = (await supabase.from('orders').select('id, order_no').eq('id', o.data.parent_order_id).single()).data
     }
+    const url = o.data ? await originalPdfUrl(o.data.order_no) : null
+    setPdfUrl(url)
+    if (url && o.data.is_legacy) setMode('original')
     setD({ o: o.data, items: it.data || [], charges: ch.data || [], ships: sh.data || [], files: at.data || [], log: lg.data || [], margin: mg.data, children, parent })
   }
   useEffect(() => { load() }, [id])
@@ -49,10 +53,11 @@ export default function OrderView() {
           <Link to={`/orders/${id}/edit`}><button>修改</button></Link>
           <Link to={`/orders/new?copy=${id}`}><button>複製成新訂單</button></Link>
           <select value={mode} onChange={e => setMode(e.target.value)}>
+            {pdfUrl && <option value="original">原稿 PDF（含圖稿）</option>}
             <option value="internal">完整版（製作單＋訂購單）</option>
             <option value="factory">工廠版（只有訂購單，不含售價）</option>
           </select>
-          <button onClick={() => window.print()}>列印 / 存 PDF</button>
+          {mode === 'original' && pdfUrl ? <a href={pdfUrl} target="_blank" rel="noreferrer"><button>開新視窗 / 列印原稿</button></a> : <button onClick={() => window.print()}>列印 / 存 PDF</button>}
           <button onClick={() => exportOrderWord({ ...d, sales, shipStaff, fac, mode })}>下載 Word</button>
         </div>
       </div>
@@ -64,7 +69,7 @@ export default function OrderView() {
         </p>)}
       {d.margin && <p className="hint no-print">毛利（匯率 {ref.settings.usd_twd}）：營業額 USD {fmt(d.margin.revenue_usd)}　成本 USD {fmt(d.margin.cost_usd)}　<b>毛利 {d.margin.margin_pct ?? '—'}%</b></p>}
 
-      <OrderPaper d={d} refData={ref} mode={mode} margin={d.margin} />
+      {mode === 'original' && pdfUrl ? <iframe className="pdf big" src={pdfUrl} title="原稿" /> : <OrderPaper d={d} refData={ref} mode={mode} margin={d.margin} />}
 
       <div className="tabs no-print">
         <button className={tab === 'ship' ? 'on' : ''} onClick={() => setTab('ship')}>出貨（{d.ships.length}）</button>

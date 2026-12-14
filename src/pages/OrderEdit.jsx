@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
-import { supabase, today, fmt, TEMPLATE, CHARGE_KINDS, STATUS } from '../supabase'
+import { supabase, today, fmt, TEMPLATE, CHARGE_KINDS, STATUS, originalPdfUrl } from '../supabase'
+import { parseLegacy } from '../lib/legacyParse'
 import { useApp } from '../App'
 
 const EMPTY = {
@@ -27,34 +28,77 @@ export default function OrderEdit() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const [oldNo, setOldNo] = useState('')
+  const [oldHits, setOldHits] = useState([])
+  const [pdfUrl, setPdfUrl] = useState(null)
+  const [srcNote, setSrcNote] = useState('')
+
+  // 讀一張舊單，copy=true 時當作「續訂」帶入新單
+  async function loadSource(srcId, copy) {
+    const { data: od } = await supabase.from('orders').select('*').eq('id', srcId).single()
+    if (!od) return
+    const [{ data: it }, { data: ch }] = await Promise.all([
+      supabase.from('order_items').select('*').eq('order_id', srcId).order('line_no'),
+      supabase.from('order_charges').select('*').eq('order_id', srcId),
+    ])
+    const base = Object.fromEntries(TEXT_FIELDS.map(k => [k, od[k] ?? '']))
+    base.colors = Array.isArray(od.colors) ? od.colors.join('、') : (od.colors || '')
+    let srcItems = it || [], srcCharges = ch || []
+    // 歷史單沒有明細：從原始 Word 內容拆出規格、顏色、單價、費用
+    if (od.is_legacy && !srcItems.length && od.legacy_text) {
+      const p = parseLegacy(od.legacy_text)
+      for (const k of ['size_w', 'size_h', 'thickness', 'material', 'accessory', 'back_mold', 'plating', 'packaging', 'main_mark', 'side_mark', 'shared_mold_of', 'remarks'])
+        if (p[k] && !base[k]) base[k] = p[k]
+      if (p.colors.length) base.colors = p.colors.join('、')
+      if (p.qty_total) base.qty_total = p.qty_total
+      srcItems = p.items
+      srcCharges = [
+        ...p.custCharges.map(c => ({ side: 'customer', kind: c.kind, amount: c.amount, currency: 'USD' })),
+        ...p.facCharges.map(c => ({ side: 'factory', kind: c.kind, amount: c.amount, currency: od.factory_currency || 'NTD' })),
+      ]
+      setSrcNote(`已從舊單 ${od.order_no} 的原始內容帶入規格、顏色、單價和費用，請核對後再存檔。`)
+    } else setSrcNote(copy ? `已從 ${od.order_no} 帶入。` : '')
+    setLegacyText(od.legacy_text || '')
+    originalPdfUrl(od.order_no).then(setPdfUrl)
+    if (copy) {
+      Object.assign(base, {
+        order_date: today(), due_date: '', status: 'ordered', reorder_of: od.order_no, customer_po: '', artwork_no: '',
+        sales_code: me.role === 'sales' ? me.code : od.sales_code,
+      })
+      setItems(srcItems.map(({ id, order_id, line_no, ...x }) => x))
+      // 續訂不重收模具相關費用
+      setCharges(srcCharges.filter(c => !/模費|版費|Tooling|架模/i.test(c.kind)).map(({ id, order_id, ...x }) => x))
+    } else {
+      setOrig({ order: od, items: it || [], charges: ch || [] })
+      setItems(it?.length ? it : srcItems.length ? srcItems : [{ description: '', qty: od.qty_total || '', customer_unit_usd: '', factory_unit: '' }])
+      setCharges(ch?.length ? ch : [])
+    }
+    setO(base)
+    loadMethods(od.customer_code)
+  }
+
   useEffect(() => {
-    const src = id || copyId
-    if (!src) return
-    ;(async () => {
-      const { data: od } = await supabase.from('orders').select('*').eq('id', src).single()
-      const [{ data: it }, { data: ch }] = await Promise.all([
-        supabase.from('order_items').select('*').eq('order_id', src).order('line_no'),
-        supabase.from('order_charges').select('*').eq('order_id', src),
-      ])
-      const base = Object.fromEntries(TEXT_FIELDS.map(k => [k, od[k] ?? '']))
-      base.colors = Array.isArray(od.colors) ? od.colors.join('、') : (od.colors || '')
-      setLegacyText(od.legacy_text || '')
-      if (copyId) {
-        Object.assign(base, {
-          order_date: today(), due_date: '', status: 'ordered', reorder_of: od.order_no, customer_po: '', artwork_no: '',
-          sales_code: me.role === 'sales' ? me.code : od.sales_code,
-        })
-        setItems((it || []).map(({ id, order_id, ...x }) => x))
-        setCharges((ch || []).filter(c => !['模費', '版費', 'Tooling'].includes(c.kind)).map(({ id, order_id, ...x }) => x))
-      } else {
-        setOrig({ order: od, items: it || [], charges: ch || [] })
-        setItems(it?.length ? it : [{ description: '', qty: od.qty_total || '', customer_unit_usd: '', factory_unit: '' }])
-        setCharges(ch || [])
-      }
-      setO(base)
-      loadMethods(od.customer_code)
-    })()
+    if (id) loadSource(id, false)
+    else if (copyId) loadSource(copyId, true)
   }, [id, copyId])
+
+  // 舊單編號搜尋（輸入時即時列出）
+  useEffect(() => {
+    const q = oldNo.trim()
+    if (q.length < 3) return setOldHits([])
+    const t = setTimeout(async () => {
+      const { data } = await supabase.from('orders').select('id, order_no, logo').ilike('order_no', `%${q.replace(/\s/g, '')}%`).order('order_date', { ascending: false }).limit(12)
+      setOldHits(data || [])
+    }, 250)
+    return () => clearTimeout(t)
+  }, [oldNo])
+
+  async function pullOld() {
+    const q = oldNo.trim().replace(/\s/g, '').toUpperCase()
+    const hit = oldHits.find(h => h.order_no === q) || (await supabase.from('orders').select('id').eq('order_no', q).maybeSingle()).data
+    if (!hit) return setMsg(`找不到舊單 ${q}（系統內只有 2026 年的單）`)
+    setMsg(''); loadSource(hit.id, true)
+  }
 
   async function loadMethods(code) {
     if (!code) return setMethods([])
@@ -161,7 +205,15 @@ export default function OrderEdit() {
   return (
     <>
       <h1>{id ? `修改訂單 ${orig?.order.order_no || ''}` : copyId ? `複製訂單（續訂 ${o.reorder_of}）` : '新增訂單'}</h1>
-      {orig?.order.is_legacy && <p className="hint">這是從 Word 匯入的歷史訂單，品項和費用沒有拆成明細；需要的話可以在下方補上。</p>}
+      {!id && (
+        <div className="card oldbar">
+          <b>續訂舊單？</b>
+          <input list="oldhits" value={oldNo} onChange={e => setOldNo(e.target.value)} onKeyDown={e => e.key === 'Enter' && pullOld()} placeholder="輸入舊單電腦編號，例：JH-362-20261211-YJ-01（可只打一部分）" />
+          <datalist id="oldhits">{oldHits.map(h => <option key={h.id} value={h.order_no}>{h.logo}</option>)}</datalist>
+          <button className="primary" onClick={pullOld}>帶入舊單資料</button>
+        </div>)}
+      {srcNote && <p className="hint">✅ {srcNote}</p>}
+      {orig?.order.is_legacy && !orig.items.length && <p className="hint">這是從 Word 匯入的歷史訂單，下方已從原始內容拆出規格供修改。</p>}
       <div className="grid2">
         <div className="card">
           <h3>基本資料</h3>
@@ -258,7 +310,9 @@ export default function OrderEdit() {
         </div>
       </div>
 
-      {legacyText && <details className="card"><summary>原始 Word 內容（參考用）</summary><pre className="legacy">{legacyText}</pre></details>}
+      {pdfUrl
+        ? <details className="card" open><summary>舊單原稿（含圖稿）</summary><iframe className="pdf" src={pdfUrl} title="舊單原稿" /></details>
+        : legacyText && <details className="card"><summary>舊單原始內容（參考用）</summary><pre className="legacy">{legacyText}</pre></details>}
 
       <div className="actions sticky">
         {warnings.map(w => <span key={w} className="warn">⚠ {w}</span>)}
