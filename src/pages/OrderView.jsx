@@ -4,6 +4,8 @@ import { supabase, STATUS, TEMPLATE, fmt, today, originalPdfUrl } from '../supab
 import { useApp } from '../App'
 import { exportOrderWord } from '../lib/exporters'
 import OrderPaper from '../components/OrderPaper'
+import { paperToPdf } from '../lib/pdf'
+import { saveAs } from 'file-saver'
 
 export default function OrderView() {
   const { id } = useParams()
@@ -12,6 +14,24 @@ export default function OrderView() {
   const [mode, setMode] = useState('internal')
   const [tab, setTab] = useState('ship')
   const [pdfUrl, setPdfUrl] = useState(null)
+  const [gen, setGen] = useState('')
+
+  // 產生訂購單 PDF：存進這張訂單的附件，同時下載
+  async function makePdf() {
+    setGen('產生中…')
+    try {
+      const el = document.querySelector('.main .paper')
+      const blob = await paperToPdf(el)
+      const name = `${d.o.order_no}${mode === 'factory' ? '_工廠版' : ''}.pdf`
+      const path = `${d.o.order_no}/訂購單/${name}`
+      const { error } = await supabase.storage.from('attachments').upload(path, blob, { upsert: true, contentType: 'application/pdf' })
+      if (error) throw error
+      if (!d.files.some(f => f.storage_path === path))
+        await supabase.from('attachments').insert({ order_id: d.o.id, kind: 'order_pdf', storage_path: path, file_name: name })
+      saveAs(blob, name)
+      setGen('已存進附件並下載'); load()
+    } catch (e) { setGen('產生失敗：' + e.message) }
+  }
 
   async function load() {
     const [o, it, ch, sh, at, lg, mg] = await Promise.all([
@@ -57,7 +77,7 @@ export default function OrderView() {
             <option value="internal">完整版（製作單＋訂購單）</option>
             <option value="factory">工廠版（只有訂購單，不含售價）</option>
           </select>
-          {mode === 'original' && pdfUrl ? <a href={pdfUrl} target="_blank" rel="noreferrer"><button>開新視窗 / 列印原稿</button></a> : <button onClick={() => window.print()}>列印 / 存 PDF</button>}
+          {mode === 'original' && pdfUrl ? <a href={pdfUrl} target="_blank" rel="noreferrer"><button>開新視窗 / 列印原稿</button></a> : <><button className="primary" onClick={makePdf}>產生 PDF</button><button onClick={() => window.print()}>列印</button></>}
           <button onClick={() => exportOrderWord({ ...d, sales, shipStaff, fac, mode })}>下載 Word</button>
         </div>
       </div>
@@ -67,6 +87,7 @@ export default function OrderView() {
           {d.children.map(c => <span key={c.id}>子單：<Link to={`/orders/${c.id}`}>{c.order_no}</Link>（{TEMPLATE[c.template]}）　</span>)}
           {o.reorder_of && <>續訂舊單：<ReorderLink no={o.reorder_of} /></>}
         </p>)}
+      {gen && <p className="hint no-print">{gen}</p>}
       {d.margin && <p className="hint no-print">毛利（匯率 {ref.settings.usd_twd}）：營業額 USD {fmt(d.margin.revenue_usd)}　成本 USD {fmt(d.margin.cost_usd)}　<b>毛利 {d.margin.margin_pct ?? '—'}%</b></p>}
 
       {mode === 'original' && pdfUrl ? <iframe className="pdf big" src={pdfUrl} title="原稿" /> : <OrderPaper d={d} refData={ref} mode={mode} margin={d.margin} />}
@@ -138,7 +159,7 @@ const clean = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ==
 function Files({ o, files, reload }) {
   const [kind, setKind] = useState('artwork')
   const [busy, setBusy] = useState(false)
-  const KINDS = { artwork: '印刷圖稿', confirm: '客戶確認稿', original_word: '原始 Word 訂單', photo: '成品照片', other: '其他' }
+  const KINDS = { artwork: '印刷圖稿', confirm: '客戶確認稿', original_word: '原始 Word 訂單', photo: '成品照片', order_pdf: '訂購單 PDF', other: '其他' }
   async function upload(e) {
     const fs = [...e.target.files]; if (!fs.length) return
     setBusy(true)

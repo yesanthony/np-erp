@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import { saveAs } from 'file-saver'
-import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle } from 'docx'
+import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle, ImageRun } from 'docx'
+import { signPaths } from '../components/Art'
 import { STATUS, TEMPLATE, fmt, fillMark } from '../supabase'
 import { parseBlocks, buildGrid, isLabel } from '../components/OrderPaper'
 
@@ -42,6 +43,32 @@ const row = (...cells) => new TableRow({ children: cells })
 const table = rows => new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows })
 const title = (t, size = 32) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 160, after: 120 }, children: [new TextRun({ text: t, bold: true, size, font: 'Microsoft JhengHei' })] })
 
+// 下載圖片給 Word 用（依大小縮放）
+const WIDTH = { s: 150, m: 260, l: 560 }
+async function imageRun(url, size = 'm') {
+  const buf = await (await fetch(url)).arrayBuffer()
+  const dims = await new Promise(r => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.onerror = () => r([400, 300]); im.src = URL.createObjectURL(new Blob([buf])) })
+  const w = Math.min(WIDTH[size] || 260, dims[0]), h = Math.round(w * dims[1] / dims[0])
+  const type = /\.png(\?|$)/i.test(url) ? 'png' : /\.gif(\?|$)/i.test(url) ? 'gif' : 'jpg'
+  return new ImageRun({ data: buf, type, transformation: { width: w, height: h } })
+}
+
+async function artChildren(o) {
+  const blocks = o.art_blocks || []
+  const urls = await signPaths([...blocks.filter(b => b.type === 'image').map(b => b.path), o.main_mark_image].filter(Boolean))
+  const out = []
+  if (o.remarks) out.push(new Paragraph({ children: [new TextRun({ text: o.remarks, size: 20, font: 'Microsoft JhengHei' })] }))
+  for (const b of blocks) {
+    if (b.type === 'image' && urls[b.path]) {
+      try { out.push(new Paragraph({ children: [await imageRun(urls[b.path], b.size)] })) } catch { /* 圖片讀不到就略過 */ }
+      if (b.caption) out.push(new Paragraph({ children: [new TextRun({ text: b.caption, size: 18, font: 'Microsoft JhengHei' })] }))
+    } else if (b.type === 'table') {
+      out.push(table(b.rows.map((r, ri) => row(...r.map((c, ci) => cell(c, { head: ri === 0 || ci === 0 }))))))
+    } else if (b.type === 'text' && b.text) out.push(new Paragraph({ children: [new TextRun({ text: b.text, size: 20, font: 'Microsoft JhengHei' })] }))
+  }
+  return { out, markUrl: urls[o.main_mark_image] }
+}
+
 export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac, mode }) {
   const cust = charges.filter(c => c.side === 'customer')
   const facc = charges.filter(c => c.side === 'factory')
@@ -82,10 +109,14 @@ export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac
       row(cell('製作數量', { head: true }), cell((items.length > 1 ? items.map(i => `${i.description} x ${fmt(i.qty, 0)}`).join('、') + '，' : '') + `共 ${fmt(o.qty_total, 0)} PCS`, { span: 5 })),
       row(cell('交貨日期', { head: true }), cell(`${o.due_date || ''}  ${o.delivery || ''}`, { span: 5 })),
     ]))
-    kids.push(title('圖稿及標示', 24), new Paragraph({ children: [new TextRun({ text: (o.remarks || '') + (o.artwork_no ? `\n圖檔編號 #${o.artwork_no}` : ''), size: 20 })] }))
+    const art = await artChildren(o)
+    kids.push(title('圖稿及標示', 24), ...art.out)
+    let markRun = null
+    if (art.markUrl) { try { markRun = await imageRun(art.markUrl, 's') } catch { markRun = null } }
     kids.push(title('說明事項', 24), table([
-      row(cell(`下單方式：本單僅 e-mail 下單\n訂單根據：${o.reorder_of ? '續訂單' : '依說明及確認圖稿製作'}\n船務人員：${shipStaff ? `${shipStaff.name_en || ''} ${shipStaff.name_zh || ''}（分機 ${shipStaff.ext || ''}）${shipStaff.email || ''}` : ''}`, { span: 2 }),
-        cell('正嘜\n' + fillMark(o.main_mark, o)), cell('側嘜\n' + (o.side_mark || ''))),
+      row(cell(`下單方式：本單僅 e-mail 下單\n訂單根據：${o.reorder_of ? '續訂單' : '依說明及確認圖稿製作'}${o.artwork_no ? ' #' + o.artwork_no : ''}\n船務人員：${shipStaff ? `${shipStaff.name_en || ''} ${shipStaff.name_zh || ''}（分機 ${shipStaff.ext || ''}）${shipStaff.email || ''}` : ''}`, { span: 2 }),
+        markRun ? new TableCell({ borders, children: [new Paragraph({ children: [new TextRun({ text: '正嘜 ' + fillMark(o.main_mark, o), size: 20, font: 'Microsoft JhengHei' })] }), new Paragraph({ children: [markRun] })] })
+          : cell('正嘜\n' + fillMark(o.main_mark, o)), cell('側嘜\n' + (o.side_mark || ''))),
       row(cell(`單價（${o.factory_currency}）`, { head: true }), cell(items.map(i => `${fmt(i.factory_unit)}${items.length > 1 ? ' x ' + fmt(i.qty, 0) + ' ' + (i.description || '') : ''}`).join('；')),
         cell(facc.map(c => c.kind).join(' / ') || '其他費用', { head: true }), cell(`${facc.map(c => fmt(c.amount)).join(' / ')}  總金額：${o.factory_currency} ${fmt(o.factory_total)}`)),
     ]))

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, TEMPLATE } from '../supabase'
 import { useApp } from '../App'
+import { ImagePick } from '../components/Art'
 
 const FIELDS = [
   ['po_format', 'PO 格式'], ['main_mark', '正嘜規則（可用 {電腦編號}、{PO}）'], ['side_mark', '側嘜規則'],
@@ -68,6 +69,9 @@ export default function Customers() {
                 </>}
                 <label>預設訂單類型<select value={c.template} disabled={!editable} onChange={e => setC({ ...c, template: e.target.value })}>{Object.entries(TEMPLATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                 <label>慣用工廠<select value={c.default_factory || ''} disabled={!editable} onChange={e => setC({ ...c, default_factory: e.target.value })}>{ref.factories.map(f => <option key={f.code} value={f.code}>{f.code} {f.name || ''}</option>)}</select></label>
+                <label className="wide">預設正嘜圖片（開單時自動帶入，例如 362 的 RUSTO 箱嘜標籤）
+                  <ImagePick path={c.main_mark_image} disabled={!editable} folder={`marks/${c.code}`} label="上傳正嘜圖" onChange={p => setC({ ...c, main_mark_image: p })} />
+                </label>
                 {FIELDS.map(([k, l]) => (
                   <label key={k} className="wide">{l}<textarea rows={k === 'notes' || k.includes('mark') ? 2 : 1} disabled={!editable} value={c[k] ?? ''} onChange={e => setC({ ...c, [k]: e.target.value })} /></label>))}
               </div>

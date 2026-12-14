@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase, today, fmt, TEMPLATE, CHARGE_KINDS, STATUS, originalPdfUrl } from '../supabase'
 import { parseLegacy } from '../lib/legacyParse'
+import { ArtEditor, ImagePick } from '../components/Art'
+import OrderPaper from '../components/OrderPaper'
 import { useApp } from '../App'
 
 const EMPTY = {
@@ -9,7 +11,7 @@ const EMPTY = {
   template: 'badge', status: 'ordered', reorder_of: '', shared_mold_of: '', artwork_no: '',
   size_w: '', size_h: '', thickness: '', material: '', colors: '', accessory: '', back_mold: '', plating: '',
   packaging: '', main_mark: '', side_mark: '', ship_terms: '', delivery: '', remarks: '', qty_total: '',
-  factory_currency: 'NTD',
+  factory_currency: 'NTD', art_blocks: [], main_mark_image: '',
 }
 const TEXT_FIELDS = Object.keys(EMPTY)
 
@@ -32,6 +34,8 @@ export default function OrderEdit() {
   const [oldHits, setOldHits] = useState([])
   const [pdfUrl, setPdfUrl] = useState(null)
   const [srcNote, setSrcNote] = useState('')
+  const [draftId] = useState(() => Math.random().toString(36).slice(2, 10))
+  const [showPv, setShowPv] = useState(() => window.innerWidth > 1400)
 
   // 讀一張舊單，copy=true 時當作「續訂」帶入新單
   async function loadSource(srcId, copy) {
@@ -42,6 +46,7 @@ export default function OrderEdit() {
       supabase.from('order_charges').select('*').eq('order_id', srcId),
     ])
     const base = Object.fromEntries(TEXT_FIELDS.map(k => [k, od[k] ?? '']))
+    base.art_blocks = od.art_blocks || []
     base.colors = Array.isArray(od.colors) ? od.colors.join('、') : (od.colors || '')
     let srcItems = it || [], srcCharges = ch || []
     // 歷史單沒有明細：從原始 Word 內容拆出規格、顏色、單價、費用
@@ -122,6 +127,7 @@ export default function OrderEdit() {
       sales_code: me.role === 'sales' ? me.code : (owner?.code || o.sales_code),
       template: c.template || 'badge',
       main_mark: c.main_mark || '', side_mark: c.side_mark || '', packaging: c.packaging_rule || '',
+      main_mark_image: c.main_mark_image || '',
       delivery: c.default_delivery || '', ship_terms: def?.label || '',
     })
     if (c.default_tooling_usd && !charges.some(x => x.side === 'customer' && x.kind === 'Tooling'))
@@ -202,6 +208,12 @@ export default function OrderEdit() {
     }
   }
 
+  const pvData = {
+    o: { ...o, order_no: orig?.order.order_no || '（存檔後自動產生）', colors: o.colors ? o.colors.split(/[、,，]/).map(x => x.trim()).filter(Boolean) : [],
+      qty_total: o.qty_total || calc.q, revenue_usd: calc.rev, factory_total: calc.cost, is_legacy: false },
+    items: items.map(x => ({ ...x, qty: Number(x.qty) || 0 })), charges: charges.map(c => ({ ...c, amount: Number(c.amount) || 0 })),
+  }
+
   return (
     <>
       <h1>{id ? `修改訂單 ${orig?.order.order_no || ''}` : copyId ? `複製訂單（續訂 ${o.reorder_of}）` : '新增訂單'}</h1>
@@ -214,6 +226,9 @@ export default function OrderEdit() {
         </div>)}
       {srcNote && <p className="hint">✅ {srcNote}</p>}
       {orig?.order.is_legacy && !orig.items.length && <p className="hint">這是從 Word 匯入的歷史訂單，下方已從原始內容拆出規格供修改。</p>}
+      <div className="pvtoggle"><button onClick={() => setShowPv(!showPv)}>{showPv ? '隱藏' : '顯示'}訂購單即時預覽</button></div>
+      <div className={showPv ? 'editpv' : ''}>
+      <div className="editcol">
       <div className="grid2">
         <div className="card">
           <h3>基本資料</h3>
@@ -306,14 +321,25 @@ export default function OrderEdit() {
           <label className="wide">送貨地點<input value={o.delivery} onChange={set('delivery')} /></label>
           <label className="wide">正嘜<textarea rows="2" value={o.main_mark} onChange={set('main_mark')} /></label>
           <label className="wide">側嘜<textarea rows="2" value={o.side_mark} onChange={set('side_mark')} /></label>
-          <label className="wide">說明事項 / 圖稿標示<textarea rows="3" value={o.remarks} onChange={set('remarks')} /></label>
+          <label className="wide">正嘜圖片（例：客戶的箱嘜標籤）
+            <ImagePick path={o.main_mark_image || null} folder={`marks/${o.customer_code || 'x'}`} label="上傳正嘜圖" onChange={p => setO({ ...o, main_mark_image: p || '' })} />
+          </label>
         </div>
+      </div>
+
+      <div className="card">
+        <h3>圖稿及標示 <small>圖片、表格、文字會依順序排在訂購單上</small></h3>
+        <label className="wide">文字說明<textarea rows="2" value={o.remarks} onChange={set('remarks')} placeholder="例：改做噴印（白色要印出）" /></label>
+        <ArtEditor blocks={o.art_blocks || []} onChange={bl => setO(cur => ({ ...cur, art_blocks: bl }))} folder={orig?.order.order_no || `drafts/${draftId}`} />
       </div>
 
       {pdfUrl
         ? <details className="card" open><summary>舊單原稿（含圖稿）</summary><iframe className="pdf" src={pdfUrl} title="舊單原稿" /></details>
         : legacyText && <details className="card"><summary>舊單原始內容（參考用）</summary><pre className="legacy">{legacyText}</pre></details>}
 
+      </div>
+      {showPv && <div className="pvcol"><OrderPaper d={pvData} refData={ref} mode="internal" /></div>}
+      </div>
       <div className="actions sticky">
         {warnings.map(w => <span key={w} className="warn">⚠ {w}</span>)}
         {msg && <span className="warn">{msg}</span>}

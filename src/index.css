@@ -143,3 +143,44 @@ iframe.pdf { width: 100%; height: 70vh; border: 1px solid var(--line); border-ra
 iframe.pdf.big { height: 85vh; }
 .oldbar { display: flex; gap: 10px; align-items: center; background: #fffbea; border-color: #f0d98a; }
 .oldbar input { flex: 1; }
+
+/* 開單：左邊表單、右邊即時預覽 */
+.pvtoggle { display: flex; justify-content: flex-end; margin: -8px 0 8px; }
+.editpv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
+.editpv .grid2 { grid-template-columns: 1fr; }
+.pvcol { position: sticky; top: 12px; max-height: calc(100vh - 90px); overflow: auto; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+.pvcol .paper { padding: 18px; border: none; zoom: .85; }
+
+/* 圖稿編輯 */
+.art-edit { border: 2px dashed var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; outline: none; }
+.art-edit:focus { border-color: var(--brand); background: #fafcff; }
+.art-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.btnlike { display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); font-size: 14px; }
+.btnlike:hover { border-color: var(--brand); }
+.art-empty { color: var(--muted); text-align: center; padding: 24px; font-size: 13px; }
+.art-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.art-ctl { display: flex; flex-direction: column; gap: 2px; }
+.art-imgedit { display: flex; gap: 10px; flex: 1; }
+.art-imgedit img { width: 110px; height: 80px; object-fit: contain; background: #f5f5f5; border-radius: 4px; }
+.grow { flex: 1; display: grid; gap: 6px; }
+.seg { display: flex; gap: 4px; }
+.seg button { padding: 3px 8px; font-size: 12px; }
+.seg button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.danger { color: var(--red) !important; }
+.ph { width: 110px; height: 80px; display: grid; place-items: center; background: #f5f5f5; color: var(--muted); font-size: 12px; }
+.imgpick { display: flex; gap: 10px; align-items: center; }
+.imgpick img { max-height: 70px; max-width: 200px; border: 1px solid var(--line); border-radius: 4px; }
+
+/* 圖稿（訂購單上） */
+.art { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-top: 6px; }
+.art-img { margin: 0; text-align: center; }
+.art-img img { display: block; max-width: 100%; object-fit: contain; }
+.art-img.s { width: calc(25% - 8px); } .art-img.m { width: calc(45% - 8px); } .art-img.l { width: 100%; }
+.art-img figcaption { font-size: 12px; color: #333; margin-top: 2px; }
+.art-tbl { border-collapse: collapse; font-size: 12.5px; }
+.art-tbl th, .art-tbl td { border: 1px solid #333; padding: 3px 10px; text-align: center; }
+.art-tbl th { background: #f2f2f2; }
+.art-tbl.edit td { padding: 0; } .art-tbl.edit input { border: none; border-radius: 0; text-align: center; min-width: 60px; }
+.art-txt { width: 100%; margin: 0 0 4px; white-space: pre-wrap; font-size: 13px; }
+.markimg { display: block; max-width: 160px; max-height: 90px; margin-top: 4px; }
+@media (max-width: 1100px) { .editpv { grid-template-columns: 1fr; } .pvcol { position: static; max-height: none; } }

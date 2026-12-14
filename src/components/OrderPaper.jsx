@@ -1,4 +1,5 @@
 import { supabase, TEMPLATE, fmt, fillMark } from '../supabase'
+import { ArtView, useSigned } from './Art'
 
 // 讀一張訂單的完整資料（訂單、品項、費用）
 export async function loadOrderBundle(id) {
@@ -143,9 +144,9 @@ function NewPaper({ d, sales, shipStaff, fac, mode, margin }) {
       <table className="pt"><tbody>
         <tr><L>電腦編號</L><td colSpan="2">{o.order_no}</td><L>訂貨日期</L><td colSpan="3">{o.order_date?.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$1年$2月$3日')}</td></tr>
         <tr><L>廠商名稱</L><td colSpan="2">{fac?.name || o.factory_code}</td><L>尺寸</L><td>{o.size_w}</td><td>{o.size_h}</td><td>{o.thickness}</td></tr>
-        <tr><L rowSpan="6" className="lb vert">顏色之說明</L><td className="cn">1</td><td>{col(1)}</td><td className="cn">2</td><td>{col(2)}</td><L>材質</L><td rowSpan="3">{br(o.material)}{o.shared_mold_of && <div>共用舊模 {o.shared_mold_of}</div>}</td></tr>
-        <tr><td className="cn">3</td><td>{col(3)}</td><td className="cn">4</td><td>{col(4)}</td><L></L></tr>
-        <tr><td className="cn">5</td><td>{col(5)}</td><td className="cn">6</td><td>{col(6)}</td><L></L></tr>
+        <tr><L rowSpan="6" className="lb vert">顏色之說明</L><td className="cn">1</td><td>{col(1)}</td><td className="cn">2</td><td>{col(2)}</td><L rowSpan="3">材質</L><td rowSpan="3">{br(o.material)}{o.shared_mold_of && <div>共用舊模 {o.shared_mold_of}</div>}</td></tr>
+        <tr><td className="cn">3</td><td>{col(3)}</td><td className="cn">4</td><td>{col(4)}</td></tr>
+        <tr><td className="cn">5</td><td>{col(5)}</td><td className="cn">6</td><td>{col(6)}</td></tr>
         <tr><td className="cn">7</td><td>{col(7)}</td><td className="cn">8</td><td>{col(8)}</td><L rowSpan="3">配件</L><td rowSpan="3">{br(o.accessory)}</td></tr>
         <tr><td className="cn">9</td><td>{col(9)}</td><td className="cn">10</td><td>{col(10)}</td></tr>
         <tr><td colSpan="4">{colors.length > 10 ? colors.slice(10).join('、') : ''}</td></tr>
@@ -156,14 +157,14 @@ function NewPaper({ d, sales, shipStaff, fac, mode, margin }) {
       </tbody></table>
 
       <h3 className="ptitle sm">圖稿及標示</h3>
-      <div className="pbox">{br(o.remarks)}</div>
+      <div className="pbox">{o.remarks && <div className="art-txt">{br(o.remarks)}</div>}<ArtView blocks={o.art_blocks || []} /></div>
 
       <h3 className="ptitle sm">說明事項</h3>
       <table className="pt"><tbody>
         <tr>
           <td colSpan="4">下單方式：本單僅e-mail下單<br />訂單根據：{o.reorder_of ? '續訂單' : '依說明及確認圖稿製作'}{o.artwork_no && ` #${o.artwork_no}`}<br />
             船務人員：{shipStaff ? `${shipStaff.name_en || ''} ${shipStaff.name_zh || ''}（分機${shipStaff.ext || ''}）${shipStaff.email || ''}` : ''}</td>
-          <td colSpan="2"><b>正嘜</b>{br(fillMark(o.main_mark, o))}</td>
+          <td colSpan="2"><b>正嘜</b>{br(fillMark(o.main_mark, o))}<MarkImg path={o.main_mark_image} /></td>
           <td colSpan="2"><b>側嘜</b>{br(o.side_mark)}</td>
         </tr>
         <tr>
@@ -178,4 +179,10 @@ function NewPaper({ d, sales, shipStaff, fac, mode, margin }) {
       <p className="pfoot">{sales ? `${sales.name_en || ''} ${sales.name_zh || ''} 分機 ${sales.ext || ''} E-MAIL ${sales.email || ''}` : o.sales_code}</p>
     </div>
   )
+}
+
+function MarkImg({ path }) {
+  const urls = useSigned([path])
+  if (!path || !urls[path]) return null
+  return <img className="markimg" src={urls[path]} crossOrigin="anonymous" alt="正嘜" />
 }
