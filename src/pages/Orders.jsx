@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase, STATUS, OPEN_STATUS, today, fmt } from '../supabase'
 import { useApp } from '../App'
 import { exportOrdersExcel } from '../lib/exporters'
+import OrderPaper, { loadOrderBundle } from '../components/OrderPaper'
 
 const PAGE = 50
 const COLS = 'id, order_no, customer_code, factory_code, sales_code, order_date, due_date, customer_po, logo, qty_total, revenue_usd, status, is_legacy, reorder_of'
@@ -16,7 +17,15 @@ export default function Orders() {
   const [rows, setRows] = useState([])
   const [count, setCount] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [pv, setPv] = useState(null)   // 右側預覽
+  const [pvMode, setPvMode] = useState('internal')
   const t = today()
+
+  async function preview(id) {
+    if (pv?.o?.id === id) return setPv(null)
+    setPv({ loading: true, o: { id } })
+    setPv(await loadOrderBundle(id))
+  }
 
   function query(cols, opts) {
     let q = supabase.from('orders').select(cols, opts)
@@ -69,13 +78,15 @@ export default function Orders() {
         <button onClick={() => load(0)}>搜尋</button>
         <button onClick={exportExcel}>匯出 Excel</button>
       </div>
+      <div className={pv ? 'withpv' : ''}>
       <div className="card">
+        <p className="hint">點一下訂單可在右側預覽訂購單，點兩下或點電腦編號開啟完整頁面。</p>
         <table className="tbl hover">
           <thead><tr><th>電腦編號</th><th>下單日</th><th>交期</th><th>客戶</th><th>業務</th><th>LOGO / 品名</th><th>PO</th><th className="num">數量</th><th className="num">營業額 USD</th><th>狀態</th></tr></thead>
           <tbody>{rows.map(r => {
             const late = OPEN_STATUS.includes(r.status) && r.due_date && r.due_date < t
             return (
-              <tr key={r.id} className={late ? 'overdue' : ''} onClick={() => nav(`/orders/${r.id}`)}>
+              <tr key={r.id} className={`${late ? 'overdue' : ''} ${pv?.o?.id === r.id ? 'sel' : ''}`} onClick={() => preview(r.id)} onDoubleClick={() => nav(`/orders/${r.id}`)}>
                 <td><Link to={`/orders/${r.id}`}>{r.order_no}</Link>{r.reorder_of && <span className="tag">續</span>}</td>
                 <td>{r.order_date}</td><td>{r.due_date || '—'}</td><td>{r.customer_code}</td><td>{r.sales_code}</td>
                 <td className="clip">{r.logo}</td><td className="clip">{r.customer_po}</td>
@@ -90,6 +101,18 @@ export default function Orders() {
           <span>第 {page + 1} / {Math.max(1, Math.ceil(count / PAGE))} 頁</span>
           <button disabled={(page + 1) * PAGE >= count} onClick={() => load(page + 1)}>下一頁</button>
         </div>
+      </div>
+      {pv && (
+        <div className="pv card">
+          <div className="pvbar">
+            <b>{pv.o?.order_no}</b>
+            <select value={pvMode} onChange={e => setPvMode(e.target.value)}><option value="internal">完整版</option><option value="factory">工廠版</option></select>
+            {pv.o?.order_no && <Link to={`/orders/${pv.o.id}`}><button>開啟</button></Link>}
+            {pv.o?.order_no && <Link to={`/orders/new?copy=${pv.o.id}`}><button>複製</button></Link>}
+            <button onClick={() => setPv(null)}>✕</button>
+          </div>
+          {pv.loading ? <p className="hint">載入中…</p> : <div className="pvbody"><OrderPaper d={pv} refData={ref} mode={pvMode} /></div>}
+        </div>)}
       </div>
     </>
   )

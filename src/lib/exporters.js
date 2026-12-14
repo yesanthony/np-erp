@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import { saveAs } from 'file-saver'
 import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle } from 'docx'
 import { STATUS, TEMPLATE, fmt, fillMark } from '../supabase'
+import { parseBlocks, buildGrid, isLabel } from '../components/OrderPaper'
 
 // ===== Excel =====
 export function exportOrdersExcel(rows) {
@@ -47,7 +48,23 @@ export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac
   const colors = Array.isArray(o.colors) ? o.colors : []
   const kids = []
   if (o.is_legacy && !items.length && !o.material) {
-    kids.push(title('儒將訂購單'), ...o.legacy_text.split('\n').map(l => new Paragraph({ children: [new TextRun({ text: l, size: 20 })] })))
+    // 歷史單：還原成和原本 Word 一樣的表格
+    for (const b of parseBlocks(o.legacy_text)) {
+      if (b.type === 'p') {
+        if (/訂\s*購\s*單/.test(b.text)) kids.push(title(b.text.replace(/\s+/g, ' ')))
+        else if (/^(圖稿及標示|說明事項)$/.test(b.text)) kids.push(title(b.text, 24))
+        else kids.push(new Paragraph({ children: [new TextRun({ text: b.text.replaceAll(' / ', '\n'), size: 20, font: 'Microsoft JhengHei' })] }))
+        continue
+      }
+      const grid = buildGrid(b.rows)
+      kids.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: grid.map(r => new TableRow({
+        children: r.filter(c => !c.skip).map(c => new TableCell({
+          borders, rowSpan: c.rs > 1 ? c.rs : undefined, columnSpan: c.cs > 1 ? c.cs : undefined,
+          shading: isLabel(c.t) ? { fill: 'EEEEEE' } : undefined,
+          children: c.t.split(' / ').map(l => new Paragraph({ children: [new TextRun({ text: l, size: 20, bold: isLabel(c.t), font: 'Microsoft JhengHei' })] })),
+        })),
+      })) }))
+    }
   } else {
     if (mode === 'internal') kids.push(title('製作單', 24), table([
       row(cell('LOGO', { head: true }), cell(o.logo, { span: 3 }), cell('單價', { head: true }), cell(items.map(i => i.customer_unit_usd).filter(Boolean).join(' / '))),

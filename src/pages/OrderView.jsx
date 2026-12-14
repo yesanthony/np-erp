@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { supabase, STATUS, TEMPLATE, fmt, fillMark, today } from '../supabase'
+import { supabase, STATUS, TEMPLATE, fmt, today } from '../supabase'
 import { useApp } from '../App'
 import { exportOrderWord } from '../lib/exporters'
+import OrderPaper from '../components/OrderPaper'
 
 export default function OrderView() {
   const { id } = useParams()
   const { me, ref } = useApp()
   const [d, setD] = useState(null)
-  const [mode, setMode] = useState('factory')
+  const [mode, setMode] = useState('internal')
   const [tab, setTab] = useState('ship')
 
   async function load() {
@@ -48,8 +49,8 @@ export default function OrderView() {
           <Link to={`/orders/${id}/edit`}><button>修改</button></Link>
           <Link to={`/orders/new?copy=${id}`}><button>複製成新訂單</button></Link>
           <select value={mode} onChange={e => setMode(e.target.value)}>
-            <option value="factory">工廠訂購單（不含客戶售價）</option>
-            <option value="internal">內部製作單（含售價）</option>
+            <option value="internal">完整版（製作單＋訂購單）</option>
+            <option value="factory">工廠版（只有訂購單，不含售價）</option>
           </select>
           <button onClick={() => window.print()}>列印 / 存 PDF</button>
           <button onClick={() => exportOrderWord({ ...d, sales, shipStaff, fac, mode })}>下載 Word</button>
@@ -63,7 +64,7 @@ export default function OrderView() {
         </p>)}
       {d.margin && <p className="hint no-print">毛利（匯率 {ref.settings.usd_twd}）：營業額 USD {fmt(d.margin.revenue_usd)}　成本 USD {fmt(d.margin.cost_usd)}　<b>毛利 {d.margin.margin_pct ?? '—'}%</b></p>}
 
-      <Paper d={d} sales={sales} shipStaff={shipStaff} fac={fac} mode={mode} />
+      <OrderPaper d={d} refData={ref} mode={mode} margin={d.margin} />
 
       <div className="tabs no-print">
         <button className={tab === 'ship' ? 'on' : ''} onClick={() => setTab('ship')}>出貨（{d.ships.length}）</button>
@@ -85,52 +86,6 @@ function ReorderLink({ no }) {
   const [rid, setRid] = useState(null)
   useEffect(() => { supabase.from('orders').select('id').eq('order_no', no).maybeSingle().then(({ data }) => setRid(data?.id)) }, [no])
   return rid ? <Link to={`/orders/${rid}`}>{no}</Link> : <span>{no}（2026 前的單，系統內查無）</span>
-}
-
-// 仿「儒將訂購單」版面，可直接列印成 PDF
-function Paper({ d, sales, shipStaff, fac, mode }) {
-  const { o, items, charges } = d
-  const cust = charges.filter(c => c.side === 'customer')
-  const facc = charges.filter(c => c.side === 'factory')
-  const colors = Array.isArray(o.colors) ? o.colors : []
-  if (o.is_legacy && !items.length && !o.material) {
-    return <div className="paper"><h2 className="ptitle">儒將訂購單</h2><p className="hint no-print">這是從 Word 匯入的歷史訂單，以下顯示原始內容。若要輸出新格式，請按「修改」補上規格後再列印。</p><pre className="legacy">{o.legacy_text}</pre></div>
-  }
-  return (
-    <div className="paper">
-      {mode === 'internal' && (
-        <>
-          <h3 className="ptitle sm">製作單</h3>
-          <table className="pt"><tbody>
-            <tr><th>LOGO</th><td colSpan="3">{o.logo}</td><th>單價</th><td>{items.map(i => i.customer_unit_usd).filter(Boolean).join(' / ')}</td></tr>
-            <tr><th>PO#</th><td>{o.customer_po}</td><th>SHIPPING</th><td colSpan="3">{o.ship_terms}</td></tr>
-            <tr><th>其他費用</th><td colSpan="3">{cust.map(c => `${c.kind} ${c.currency} ${fmt(c.amount)}`).join('；')}</td><th>營業額 USD</th><td>{fmt(o.revenue_usd)}</td></tr>
-          </tbody></table>
-        </>)}
-      <h2 className="ptitle">儒 將 訂 購 單{o.template !== 'badge' && `（${TEMPLATE[o.template]}）`}</h2>
-      <table className="pt"><tbody>
-        <tr><th>電腦編號</th><td>{o.order_no}</td><th>訂貨日期</th><td colSpan="3">{o.order_date}</td></tr>
-        <tr><th>廠商名稱</th><td>{fac?.name || o.factory_code}</td><th>尺寸</th><td>{o.size_w}</td><td>{o.size_h}</td><td>{o.thickness}</td></tr>
-        <tr><th>材質</th><td colSpan="5">{o.material}{o.shared_mold_of && `（共用舊模 ${o.shared_mold_of}）`}</td></tr>
-        <tr><th>顏色</th><td colSpan="5">{colors.map((c, i) => `${i + 1}. ${c}`).join('　')}</td></tr>
-        <tr><th>配件</th><td>{o.accessory}</td><th>背模</th><td colSpan="3">{o.back_mold}</td></tr>
-        <tr><th>電鍍</th><td colSpan="5">{o.plating}</td></tr>
-        <tr><th>包裝</th><td colSpan="3">{o.packaging}</td><th>續訂舊單</th><td>{o.reorder_of}</td></tr>
-        <tr><th>製作數量</th><td colSpan="5">{items.length > 1 ? items.map(i => `${i.description} x ${fmt(i.qty, 0)}`).join('、') + `，` : ''}共 {fmt(o.qty_total, 0)} PCS</td></tr>
-        <tr><th>交貨日期</th><td colSpan="5">{o.due_date ? o.due_date.replaceAll('-', ' ').replace(/^(\d{4}) (\d\d) (\d\d)$/, '$1 $2$3') : ''}　{o.delivery}</td></tr>
-      </tbody></table>
-      <h3 className="ptitle sm">圖稿及標示</h3>
-      <div className="pbox">{o.remarks}{o.artwork_no && <div>圖檔編號 #{o.artwork_no}</div>}</div>
-      <h3 className="ptitle sm">說明事項</h3>
-      <table className="pt"><tbody>
-        <tr><td colSpan="2">下單方式：本單僅 e-mail 下單　訂單根據：{o.reorder_of ? '續訂單' : '依說明及確認圖稿製作'}<br />船務人員：{shipStaff ? `${shipStaff.name_en || ''} ${shipStaff.name_zh || ''}（分機 ${shipStaff.ext || ''}）${shipStaff.email || ''}` : ''}</td>
-          <td><b>正嘜</b><br />{fillMark(o.main_mark, o)}</td><td><b>側嘜</b><br />{o.side_mark}</td></tr>
-        <tr><th>單價（{o.factory_currency}）</th><td>{items.map(i => `${fmt(i.factory_unit)}${items.length > 1 ? ' x ' + fmt(i.qty, 0) + ' ' + (i.description || '') : ''}`).join('；')}</td>
-          <th>{facc.map(c => c.kind).join(' / ') || '其他費用'}</th><td>{facc.map(c => fmt(c.amount)).join(' / ')}　總金額：{o.factory_currency} {fmt(o.factory_total)}</td></tr>
-      </tbody></table>
-      <p className="pfoot">{sales ? `${sales.name_en || ''} ${sales.name_zh || ''} 分機 ${sales.ext || ''} E-MAIL ${sales.email || ''}` : o.sales_code}</p>
-    </div>
-  )
 }
 
 function Shipments({ o, ships, reload }) {

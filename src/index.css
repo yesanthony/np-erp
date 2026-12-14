@@ -117,3 +117,25 @@ details summary { cursor: pointer; font-weight: 600; }
   .shell { grid-template-columns: 1fr; } .nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
   .grid2, .kpis { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr 1fr; } .form .wide { grid-column: span 2; }
 }
+
+/* 訂單列表＋右側訂購單預覽 */
+.withpv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
+.withpv .clip { max-width: 160px; }
+.tbl tr.sel td { background: var(--brand-2); }
+.pv { position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; padding: 12px; }
+.pvbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pvbar b { flex: 1; }
+.pvbar select { width: auto; }
+.pvbody { overflow: auto; }
+.pv .paper { padding: 12px; border: none; }
+
+/* Word 訂購單版面 */
+.paper.word { font-family: "PMingLiU", "MingLiU", "Noto Serif TC", "PingFang TC", serif; }
+.paper.word .pt td { border: 1px solid #222; padding: 4px 6px; font-size: 12.5px; line-height: 1.45; vertical-align: middle; }
+.paper.word .pt td.lb { background: #f2f2f2; text-align: center; white-space: nowrap; font-weight: 600; }
+.paper.word .pt td.vert { writing-mode: vertical-rl; letter-spacing: 4px; width: 28px; }
+.paper.word .pt td.cn { width: 22px; text-align: center; color: #555; }
+.paper.word .ptitle { font-weight: 700; }
+.paper.word .pline { font-size: 13px; margin: 6px 0; }
+.paper.word .pt + div, .paper.word .pt { margin-bottom: 4px; }
+@media (max-width: 1300px) { .withpv { grid-template-columns: 1fr; } .pv { position: static; max-height: none; } }
