@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { NavLink, Route, Routes, Navigate } from 'react-router-dom'
-import { supabase, ROLE } from './supabase'
-import Login from './pages/Login'
+import { supabase, ROLE, NEEDS_PASSWORD } from './supabase'
+import Login, { SetPassword } from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Orders from './pages/Orders'
 import OrderEdit from './pages/OrderEdit'
@@ -14,6 +14,7 @@ export const useApp = () => useContext(Ctx)
 
 export default function App() {
   const [session, setSession] = useState(undefined)
+  const [pwDone, setPwDone] = useState(false)
   const [me, setMe] = useState(null)
   const [ref, setRef] = useState({ staff: [], customers: [], factories: [], settings: {} })
 
@@ -47,6 +48,7 @@ export default function App() {
 
   if (session === undefined) return <div className="center">載入中…</div>
   if (!session) return <Login />
+  if (NEEDS_PASSWORD && !pwDone) return <SetPassword onDone={() => setPwDone(true)} email={session.user.email} />
   if (me === null) return <div className="center">載入中…</div>
   if (me === false) return (
     <div className="center"><div className="card narrow">

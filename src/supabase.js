@@ -4,6 +4,9 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL || 'https://iujakpkdflnruqznlocj.supabase.co'
 const key = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_EnUJSl_Uii0SAIl7to1dpw_GI0oZ2vG'
 
+// 邀請信、重設密碼信的連結會帶 type=invite / type=recovery，要在 supabase 處理網址之前先記下來
+export const NEEDS_PASSWORD = /type=(invite|recovery)/.test(window.location.hash)
+
 export const supabase = createClient(url, key)
 
 export const STATUS = {
