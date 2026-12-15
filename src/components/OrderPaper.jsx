@@ -1,14 +1,16 @@
 import { supabase, TEMPLATE, fmt, fillMark } from '../supabase'
 import { ArtView, useSigned } from './Art'
+import { BatchCell } from './Batches'
 
 // 讀一張訂單的完整資料（訂單、品項、費用）
 export async function loadOrderBundle(id) {
-  const [o, it, ch] = await Promise.all([
+  const [o, it, ch, sh] = await Promise.all([
     supabase.from('orders').select('*').eq('id', id).single(),
     supabase.from('order_items').select('*').eq('order_id', id).order('line_no'),
     supabase.from('order_charges').select('*').eq('order_id', id),
+    supabase.from('shipments').select('*').eq('order_id', id).order('batch_no'),
   ])
-  return { o: o.data, items: it.data || [], charges: ch.data || [] }
+  return { o: o.data, items: it.data || [], charges: ch.data || [], ships: sh.data || [] }
 }
 
 // 依訂單狀況選擇版面：歷史單還原 Word 版面，新單用系統版面
@@ -153,7 +155,9 @@ function NewPaper({ d, sales, shipStaff, fac, mode, margin }) {
         <tr><L>背模</L><td colSpan="2">{o.back_mold}</td><L>電鍍</L><td colSpan="3">{br(o.plating)}</td></tr>
         <tr><L>包裝</L><td colSpan="2">{br(o.packaging)}</td><L>續訂舊單</L><td colSpan="3">{o.reorder_of}</td></tr>
         <tr><L>製作數量</L><td colSpan="6">{br(qtyText)}</td></tr>
-        <tr><L>交貨日期</L><td colSpan="6">{dueText}　{o.delivery}</td></tr>
+        <tr><L>交貨日期</L><td colSpan="6">{(d.ships || []).length
+          ? <BatchCell batches={d.ships} items={items} delivery={o.delivery} qtyTotal={o.qty_total} />
+          : <>{dueText}　{o.delivery}</>}</td></tr>
       </tbody></table>
 
       <h3 className="ptitle sm">圖稿及標示</h3>

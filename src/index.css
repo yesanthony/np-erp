@@ -251,3 +251,11 @@ textarea.autotext { resize: vertical; line-height: 1.5; min-height: 34px; }
 .colorgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
 .colorgrid .cg { display: flex; align-items: center; gap: 6px; }
 .colorgrid .cg span { width: 18px; text-align: right; color: var(--muted); font-size: 12px; }
+/* 分批交期 */
+.tbl.batches input.num { text-align: right; }
+.tbl.batches tr.shipped td { background: #f3f8f3; }
+.batchbar { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.duetbl { border-collapse: collapse; }
+.duetbl td, .duetbl th { border: 1px solid #222 !important; padding: 3px 10px !important; text-align: center; font-size: 12.5px; }
+.duetbl td:first-child { text-align: left; white-space: nowrap; }
+.duetbl th { background: #f7f7f7; font-weight: 600; }

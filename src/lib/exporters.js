@@ -69,7 +69,7 @@ async function artChildren(o) {
   return { out, markUrl: urls[o.main_mark_image] }
 }
 
-export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac, mode }) {
+export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac, mode, ships = [] }) {
   const cust = charges.filter(c => c.side === 'customer')
   const facc = charges.filter(c => c.side === 'factory')
   const colors = Array.isArray(o.colors) ? o.colors : []
@@ -107,7 +107,9 @@ export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac
       row(cell('電鍍', { head: true }), cell(o.plating, { span: 5 })),
       row(cell('包裝', { head: true }), cell(o.packaging, { span: 3 }), cell('續訂舊單', { head: true }), cell(o.reorder_of)),
       row(cell('製作數量', { head: true }), cell((items.length > 1 ? items.map(i => `${i.description} x ${fmt(i.qty, 0)}`).join('、') + '，' : '') + `共 ${fmt(o.qty_total, 0)} PCS`, { span: 5 })),
-      row(cell('交貨日期', { head: true }), cell(`${o.due_date || ''}  ${o.delivery || ''}`, { span: 5 })),
+      row(cell('交貨日期', { head: true }), cell(ships.filter(b => b.planned_date).length > 1
+        ? ships.filter(b => b.planned_date).map(b => `${b.date_note || b.planned_date}  ${b.ship_method || ''} ${b.destination || ''}  (共${fmt(b.qty, 0)})${b.item_qty ? '  ' + Object.entries(b.item_qty).map(([k, v]) => `${k} ${v}`).join(' / ') : ''}`).join('\n')
+        : `${o.due_date || ''}  ${ships[0]?.ship_method || ''} ${o.delivery || ''}`, { span: 5 })),
     ]))
     const art = await artChildren(o)
     kids.push(title('圖稿及標示', 24), ...art.out)

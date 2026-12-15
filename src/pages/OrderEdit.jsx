@@ -6,6 +6,7 @@ import { extractDocxImages } from '../lib/docxImages'
 import { parseLegacy } from '../lib/legacyParse'
 import { ArtEditor, ImagePick } from '../components/Art'
 import OrderPaper from '../components/OrderPaper'
+import { BatchEditor, batchQty, variantsOf } from '../components/Batches'
 import { useApp } from '../App'
 
 const EMPTY = {
@@ -26,6 +27,8 @@ export default function OrderEdit() {
   const [o, setO] = useState({ ...EMPTY, sales_code: me.role === 'sales' ? me.code : '' })
   const [items, setItems] = useState([{ description: '', qty: '', customer_unit_usd: '', factory_unit: '' }])
   const [charges, setCharges] = useState([])
+  const [batches, setBatches] = useState([{ planned_date: '', ship_method: '', destination: '', item_qty: {}, qty: '' }])
+  const [origShips, setOrigShips] = useState([])
   const [methods, setMethods] = useState([])
   const [orig, setOrig] = useState(null)
   const [legacyText, setLegacyText] = useState('')
@@ -44,10 +47,18 @@ export default function OrderEdit() {
   async function loadSource(srcId, copy) {
     const { data: od } = await supabase.from('orders').select('*').eq('id', srcId).single()
     if (!od) return
-    const [{ data: it }, { data: ch }] = await Promise.all([
+    const [{ data: it }, { data: ch }, { data: sh }] = await Promise.all([
       supabase.from('order_items').select('*').eq('order_id', srcId).order('line_no'),
       supabase.from('order_charges').select('*').eq('order_id', srcId),
+      supabase.from('shipments').select('*').eq('order_id', srcId).order('batch_no'),
     ])
+    const firstMethod = (sh || [])[0]?.ship_method || ''
+    if (copy) setBatches([{ planned_date: '', ship_method: firstMethod, destination: od.delivery || '', item_qty: {}, qty: '' }])
+    else {
+      setOrigShips(sh || [])
+      setBatches((sh || []).length ? sh.map(x => ({ ...x, item_qty: x.item_qty || {} }))
+        : [{ planned_date: od.due_date || '', ship_method: '', destination: od.delivery || '', item_qty: {}, qty: '' }])
+    }
     const base = Object.fromEntries(TEXT_FIELDS.map(k => [k, od[k] ?? '']))
     base.art_blocks = od.art_blocks || []
     base.colors = Array.isArray(od.colors) ? od.colors : (od.colors ? String(od.colors).split(/[、,，]/) : [])
@@ -160,10 +171,11 @@ export default function OrderEdit() {
     return { q, rev, cost }
   }, [items, charges])
 
+  const dueFromBatches = batches.map(b => b.planned_date).filter(Boolean).sort()[0] || ''
   const warnings = []
   if (o.qty_total && calc.q && Number(o.qty_total) !== calc.q) warnings.push(`品項數量加總 ${calc.q} ≠ 製作數量 ${o.qty_total}`)
-  if (o.due_date && o.due_date < o.order_date) warnings.push('交期早於訂單日，請檢查年份')
-  if (o.due_date && (new Date(o.due_date) - new Date(o.order_date)) / 864e5 > 180) warnings.push('交期距離下單超過半年，請確認年份')
+  if (batches.some(b => b.planned_date && b.planned_date < o.order_date)) warnings.push('有交期早於訂單日，請檢查年份')
+  if (batches.some(b => b.planned_date && (new Date(b.planned_date) - new Date(o.order_date)) / 864e5 > 180)) warnings.push('有交期距離下單超過半年，請確認年份')
   if (!id && calc.rev > 0 && !charges.some(c => c.side === 'customer' && c.kind === 'Tooling') && !o.shared_mold_of && !o.reorder_of)
     warnings.push('沒有收 Tooling，也沒有標註共用舊模或續訂舊單，請確認')
 
@@ -173,7 +185,7 @@ export default function OrderEdit() {
 
   async function save() {
     if (!o.customer_code || !o.factory_code || !o.sales_code) return setMsg('請填寫客戶、工廠、業務')
-    if (o.due_date && o.due_date < o.order_date) return setMsg('交期早於訂單日，請修正')
+    if (batches.some(b => b.planned_date && b.planned_date < o.order_date)) return setMsg('有交期早於訂單日，請修正')
     setBusy(true); setMsg('')
     const sales = ref.staff.find(s => s.code === o.sales_code)
     const payload = {
@@ -181,6 +193,7 @@ export default function OrderEdit() {
       colors: trimColors(o.colors),
       qty_total: o.qty_total ? Number(o.qty_total) : (calc.q || null),
       sales_id: sales?.id || null,
+      due_date: dueFromBatches || null,
     }
     let orderId = id
     if (id) {
@@ -202,6 +215,24 @@ export default function OrderEdit() {
     await syncRows('order_charges', orderId, charges.filter(c => c.kind && c.amount !== '').map(c => ({
       id: c.id, side: c.side, kind: c.kind, amount: Number(c.amount), currency: c.currency || (c.side === 'customer' ? 'USD' : o.factory_currency), note: c.note || null,
     })), orig?.charges)
+    // 交期／分批出貨 → 出貨批次（已出貨的批次不動日期與數量）
+    const vs = [...new Set([...variantsOf(items), ...batches.flatMap(b => Object.keys(b.item_qty || {}))])]
+    const qtyTot = o.qty_total ? Number(o.qty_total) : calc.q
+    const rows = batches.filter(b => b.planned_date || b.ship_method || b.destination).map((b, i) => {
+      const iq = Object.fromEntries(Object.entries(b.item_qty || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)]))
+      return { id: b.id, batch_no: i + 1, planned_date: b.planned_date || null, ship_method: b.ship_method || null, destination: b.destination || null,
+        item_qty: Object.keys(iq).length ? iq : null, qty: batchQty(b, vs) || (batches.length === 1 ? qtyTot || null : null), date_note: b.date_note || null }
+    })
+    const keep = new Set(rows.filter(r => r.id).map(r => r.id))
+    const del = origShips.filter(x => !keep.has(x.id) && !x.actual_date).map(x => x.id)
+    if (del.length) await supabase.from('shipments').delete().in('id', del)
+    for (const { id: sid, ...r } of rows) {
+      if (sid) {
+        const b = origShips.find(x => x.id === sid)
+        const diff = Object.fromEntries(Object.entries(r).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(b?.[k] ?? null)))
+        if (Object.keys(diff).length) await supabase.from('shipments').update(diff).eq('id', sid)
+      } else await supabase.from('shipments').insert({ ...r, order_id: orderId })
+    }
     setBusy(false)
     nav(`/orders/${orderId}`)
   }
@@ -223,8 +254,9 @@ export default function OrderEdit() {
 
   const pvData = {
     o: { ...o, order_no: orig?.order.order_no || '（存檔後自動產生）', colors: o.colors || [],
-      qty_total: o.qty_total || calc.q, revenue_usd: calc.rev, factory_total: calc.cost, is_legacy: false },
+      qty_total: o.qty_total || calc.q, due_date: dueFromBatches, revenue_usd: calc.rev, factory_total: calc.cost, is_legacy: false },
     items: items.map(x => ({ ...x, qty: Number(x.qty) || 0 })), charges: charges.map(c => ({ ...c, amount: Number(c.amount) || 0 })),
+    ships: batches.filter(b => b.planned_date || b.ship_method),
   }
 
   return (
@@ -254,7 +286,6 @@ export default function OrderEdit() {
               <option value="">選擇業務…</option>{ref.staff.filter(s => s.role === 'sales' && s.active).map(s => <option key={s.code} value={s.code}>{s.code} {s.name_en || s.name_zh}</option>)}</select></label>
             <label>訂單類型<select value={o.template} onChange={set('template')}>{Object.entries(TEMPLATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>訂貨日期<input type="date" value={o.order_date} onChange={set('order_date')} disabled={!!id} /></label>
-            <label>交貨日期<input type="date" value={o.due_date || ''} onChange={set('due_date')} /></label>
             {id && <label>狀態<select value={o.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
             <label>客戶 PO#<input value={o.customer_po} onChange={set('customer_po')} placeholder={cust?.po_format || ''} /></label>
             <label className="wide">LOGO / 品名<AutoText value={o.logo} onChange={set('logo')} /></label>
@@ -327,6 +358,11 @@ export default function OrderEdit() {
           <span>工廠總金額 <b>{o.factory_currency} {fmt(calc.cost)}</b></span>
           {me.can_see_margin && calc.rev > 0 && <span>毛利 <b>{fmt(100 * (calc.rev - (o.factory_currency === 'USD' ? calc.cost : calc.cost / fx)) / calc.rev, 1)}%</b></span>}
         </div>
+      </div>
+
+      <div className="card">
+        <h3>交貨日期 / 分批出貨 <small>{dueFromBatches ? `最早交期 ${dueFromBatches}` : '請填交貨日期'}</small></h3>
+        <BatchEditor batches={batches} onChange={setBatches} items={items} qtyTotal={o.qty_total || calc.q} methods={methods.map(m => m.label)} />
       </div>
 
       <div className="card">

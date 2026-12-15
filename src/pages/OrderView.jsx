@@ -137,7 +137,7 @@ function Shipments({ o, ships, reload }) {
         <thead><tr><th>批次</th><th>數量</th><th>預計出貨</th><th>送貨地點</th><th>出貨方式</th><th>實際出貨</th><th>追蹤號碼</th><th>重量 kg</th><th></th></tr></thead>
         <tbody>
           {ships.map(s => (
-            <tr key={s.id}><td>{s.batch_no}</td><td>{fmt(s.qty, 0)}</td><td>{s.planned_date}</td><td>{s.destination}</td><td className="clip">{s.ship_method}</td>
+            <tr key={s.id}><td>{s.batch_no}</td><td>{fmt(s.qty, 0)}{s.item_qty && <div className="hint">{Object.entries(s.item_qty).map(([k, v]) => `${k} ${v}`).join('、')}</div>}{s.note && <div className="warn">{s.note}</div>}</td><td>{s.planned_date}{s.date_note && <div className="hint">{s.date_note}</div>}</td><td>{s.destination}</td><td className="clip">{s.ship_method}</td>
               <td>{s.actual_date || '—'}</td><td>{s.tracking_no}</td><td>{s.weight_kg}</td>
               <td>{!s.actual_date && <button onClick={() => shipped(s)}>標記已出貨</button>}</td></tr>))}
           <tr>
