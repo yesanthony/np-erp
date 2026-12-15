@@ -102,7 +102,7 @@ export async function exportOrderWord({ o, items, charges, sales, shipStaff, fac
       row(cell('電腦編號', { head: true, w: 15 }), cell(o.order_no, { w: 35 }), cell('訂貨日期', { head: true, w: 15 }), cell(o.order_date, { span: 3 })),
       row(cell('廠商名稱', { head: true }), cell(fac?.name || o.factory_code), cell('尺寸', { head: true }), cell(o.size_w), cell(o.size_h), cell(o.thickness)),
       row(cell('材質', { head: true }), cell((o.material || '') + (o.shared_mold_of ? `（共用舊模 ${o.shared_mold_of}）` : ''), { span: 5 })),
-      row(cell('顏色', { head: true }), cell(colors.map((c, i) => `${i + 1}. ${c}`).join('   '), { span: 5 })),
+      row(cell('顏色', { head: true }), cell(colors.map((c, i) => c ? `${i + 1}. ${c}` : '').filter(Boolean).join('   '), { span: 5 })),
       row(cell('配件', { head: true }), cell(o.accessory), cell('背模', { head: true }), cell(o.back_mold, { span: 3 })),
       row(cell('電鍍', { head: true }), cell(o.plating, { span: 5 })),
       row(cell('包裝', { head: true }), cell(o.packaging, { span: 3 }), cell('續訂舊單', { head: true }), cell(o.reorder_of)),

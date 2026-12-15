@@ -184,3 +184,70 @@ iframe.pdf.big { height: 85vh; }
 .art-txt { width: 100%; margin: 0 0 4px; white-space: pre-wrap; font-size: 13px; }
 .markimg { display: block; max-width: 160px; max-height: 90px; margin-top: 4px; }
 @media (max-width: 1100px) { .editpv { grid-template-columns: 1fr; } .pvcol { position: static; max-height: none; } }
+
+/* ===== 出貨行事曆 v2 ===== */
+.calhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.calnav { display: flex; align-items: center; gap: 8px; }
+.calnav h1 { margin: 0 6px; min-width: 150px; text-align: center; }
+button.icon { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
+.seg.big button { padding: 6px 16px; font-size: 14px; }
+.chk { font-size: 13px; color: var(--ink); } .chk input { width: auto; }
+.calstats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+.cstat { background: #fff; border-radius: 12px; padding: 12px 14px; border: 1px solid var(--line); border-top: 4px solid #cbd2dc; }
+.cstat b { display: block; font-size: 26px; line-height: 1.1; } .cstat span { font-size: 12px; color: var(--muted); }
+.cstat.late { border-top-color: #e53935; } .cstat.late b { color: #c62828; }
+.cstat.today { border-top-color: #fb8c00; } .cstat.today b { color: #e65100; }
+.cstat.soon { border-top-color: #1e88e5; } .cstat.plan { border-top-color: #7e57c2; }
+.cstat.done { border-top-color: #9e9e9e; } .cstat.week { border-top-color: #26a69a; }
+.calwrap { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+.calwrap.withday { grid-template-columns: minmax(0, 1fr) 340px; }
+.calgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.calwd { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 6px 2px; }
+.calwd small { font-weight: 400; margin-left: 2px; }
+.calday { background: #fff; border: 1px solid var(--line); border-radius: 12px; min-height: 118px; padding: 8px; cursor: pointer; transition: box-shadow .15s, border-color .15s; display: flex; flex-direction: column; gap: 4px; }
+.calgrid.week .calday { min-height: 62vh; }
+.calday:hover { box-shadow: 0 4px 14px rgba(16, 40, 80, .08); border-color: #c9d6e6; }
+.calday.out { background: #fafbfc; opacity: .55; }
+.calday.today { border: 2px solid var(--brand); }
+.calday.sel { box-shadow: 0 0 0 3px var(--brand-2); border-color: var(--brand); }
+.calnum { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #445; }
+.calday.today .calnum span { background: var(--brand); color: #fff; border-radius: 10px; padding: 0 7px; }
+.cnt { font-size: 11px; background: #eef2f7; color: #445; border-radius: 10px; padding: 1px 7px; }
+.cnt.late { background: #fdecea; color: #c62828; }
+.chip { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: 12px; padding: 3px 7px; border-radius: 6px; border-left: 3px solid; background: #f4f6fa; overflow: hidden; }
+.chip b { font-weight: 700; } .chip span { color: #556; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip em { flex-basis: 100%; font-style: normal; color: #667; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip i { font-style: normal; font-size: 10px; background: #fff; border-radius: 4px; padding: 0 3px; color: #888; margin-left: auto; }
+.chip.late { border-color: #e53935; background: #fdecea; } .chip.today { border-color: #fb8c00; background: #fff3e0; }
+.chip.soon { border-color: #1e88e5; background: #e8f1fd; } .chip.plan { border-color: #7e57c2; background: #f1ecfa; }
+.chip.done { border-color: #bdbdbd; background: #f4f4f4; color: #999; } .chip.done span, .chip.done b { color: #999; }
+.more { font-size: 11px; color: var(--brand); padding-left: 4px; }
+.dayside { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow: auto; }
+.dayhead { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+.dayhead b { display: block; font-size: 16px; } .dayhead span { font-size: 12px; color: var(--muted); }
+.daycard { border: 1px solid var(--line); border-left: 4px solid; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+.daycard.late { border-left-color: #e53935; } .daycard.today { border-left-color: #fb8c00; } .daycard.soon { border-left-color: #1e88e5; }
+.daycard.plan { border-left-color: #7e57c2; } .daycard.done { border-left-color: #bdbdbd; opacity: .75; }
+.dc1 { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+.dc2 { font-size: 13px; margin: 4px 0; color: #334; }
+.dc3 { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #556; }
+.dc4 { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.pill { font-size: 11px; border-radius: 10px; padding: 1px 8px; font-weight: 500; white-space: nowrap; }
+.pill.late { background: #fdecea; color: #c62828; } .pill.today { background: #fff3e0; color: #e65100; }
+.pill.soon { background: #e8f1fd; color: #1565c0; } .pill.plan { background: #f1ecfa; color: #5e35b1; } .pill.done { background: #eee; color: #777; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 12px; color: #556; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.dot.late { background: #e53935; } .dot.today { background: #fb8c00; } .dot.soon { background: #1e88e5; } .dot.plan { background: #7e57c2; } .dot.done { background: #bdbdbd; }
+@media (max-width: 1200px) { .calwrap.withday { grid-template-columns: 1fr; } .calstats { grid-template-columns: repeat(3, 1fr); } }
+
+/* Word 原檔檢視 */
+.docxview { overflow: auto; background: #e9ebee; border-radius: 8px; padding: 8px; }
+.docxview .docx-wrapper { background: transparent !important; padding: 10px !important; }
+.docxview .docx-wrapper > section.docx { box-shadow: 0 2px 10px rgba(0,0,0,.15); margin-bottom: 12px !important; }
+
+/* 表單：多行輸入、顏色格 */
+textarea.autotext { resize: vertical; line-height: 1.5; min-height: 34px; }
+.flabel { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+.colorgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
+.colorgrid .cg { display: flex; align-items: center; gap: 6px; }
+.colorgrid .cg span { width: 18px; text-align: right; color: var(--muted); font-size: 12px; }

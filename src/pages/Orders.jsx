@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase, STATUS, OPEN_STATUS, today, fmt, originalPdfUrl } from '../supabase'
+import { supabase, STATUS, OPEN_STATUS, today, fmt, originalPdfUrl, originalDocxUrl } from '../supabase'
+import DocxView from '../components/DocxView'
 import { useApp } from '../App'
 import { exportOrdersExcel } from '../lib/exporters'
 import OrderPaper, { loadOrderBundle } from '../components/OrderPaper'
@@ -25,7 +26,8 @@ export default function Orders() {
     if (pv?.o?.id === id) return setPv(null)
     setPv({ loading: true, o: { id } })
     const b = await loadOrderBundle(id)
-    b.pdf = b.o?.is_legacy ? await originalPdfUrl(b.o.order_no) : null
+    b.docx = b.o?.is_legacy ? await originalDocxUrl(b.o.order_no) : null
+    b.pdf = b.o?.is_legacy && !b.docx ? await originalPdfUrl(b.o.order_no) : null
     setPv(b)
   }
 
@@ -108,12 +110,12 @@ export default function Orders() {
         <div className="pv card">
           <div className="pvbar">
             <b>{pv.o?.order_no}</b>
-            <select value={pv.pdf ? pvMode : (pvMode === 'original' ? 'internal' : pvMode)} onChange={e => setPvMode(e.target.value)}>{pv.pdf && <option value="original">原稿 PDF</option>}<option value="internal">完整版</option><option value="factory">工廠版</option></select>
+            <select value={pv.docx || pv.pdf ? pvMode : (pvMode === 'original' ? 'internal' : pvMode)} onChange={e => setPvMode(e.target.value)}>{(pv.docx || pv.pdf) && <option value="original">原始 Word</option>}<option value="internal">完整版</option><option value="factory">工廠版</option></select>
             {pv.o?.order_no && <Link to={`/orders/${pv.o.id}`}><button>開啟</button></Link>}
             {pv.o?.order_no && <Link to={`/orders/new?copy=${pv.o.id}`}><button>複製</button></Link>}
             <button onClick={() => setPv(null)}>✕</button>
           </div>
-          {pv.loading ? <p className="hint">載入中…</p> : <div className="pvbody">{pv.pdf && pvMode === 'original' ? <iframe className="pdf" src={pv.pdf} title="原稿" /> : <OrderPaper d={pv} refData={ref} mode={pvMode === 'original' ? 'internal' : pvMode} />}</div>}
+          {pv.loading ? <p className="hint">載入中…</p> : <div className="pvbody">{pv.docx && pvMode === 'original' ? <DocxView url={pv.docx} height="72vh" /> : pv.pdf && pvMode === 'original' ? <iframe className="pdf" src={pv.pdf} title="原稿" /> : <OrderPaper d={pv} refData={ref} mode={pvMode === 'original' ? 'internal' : pvMode} />}</div>}
         </div>)}
       </div>
     </>

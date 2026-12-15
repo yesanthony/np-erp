@@ -36,3 +36,10 @@ export async function originalPdfUrl(orderNo) {
   const { data, error } = await supabase.storage.from('originals').createSignedUrl(`${orderNo}.pdf`, 1800)
   return error ? null : data.signedUrl
 }
+
+// 舊單原始 Word（originals/電腦編號.docx）
+export async function originalDocxUrl(orderNo) {
+  if (!orderNo) return null
+  const { data, error } = await supabase.storage.from('originals').createSignedUrl(`${orderNo}.docx`, 1800)
+  return error ? null : data.signedUrl
+}

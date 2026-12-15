@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
-import { supabase, today, fmt, TEMPLATE, CHARGE_KINDS, STATUS, originalPdfUrl } from '../supabase'
+import { supabase, today, fmt, TEMPLATE, CHARGE_KINDS, STATUS, originalPdfUrl, originalDocxUrl } from '../supabase'
+import DocxView from '../components/DocxView'
+import { extractDocxImages } from '../lib/docxImages'
 import { parseLegacy } from '../lib/legacyParse'
 import { ArtEditor, ImagePick } from '../components/Art'
 import OrderPaper from '../components/OrderPaper'
@@ -9,7 +11,7 @@ import { useApp } from '../App'
 const EMPTY = {
   customer_code: '', factory_code: '', sales_code: '', order_date: today(), due_date: '', customer_po: '', logo: '',
   template: 'badge', status: 'ordered', reorder_of: '', shared_mold_of: '', artwork_no: '',
-  size_w: '', size_h: '', thickness: '', material: '', colors: '', accessory: '', back_mold: '', plating: '',
+  size_w: '', size_h: '', thickness: '', material: '', colors: [], accessory: '', back_mold: '', plating: '',
   packaging: '', main_mark: '', side_mark: '', ship_terms: '', delivery: '', remarks: '', qty_total: '',
   factory_currency: 'NTD', art_blocks: [], main_mark_image: '',
 }
@@ -33,6 +35,7 @@ export default function OrderEdit() {
   const [oldNo, setOldNo] = useState('')
   const [oldHits, setOldHits] = useState([])
   const [pdfUrl, setPdfUrl] = useState(null)
+  const [docxUrl, setDocxUrl] = useState(null)
   const [srcNote, setSrcNote] = useState('')
   const [draftId] = useState(() => Math.random().toString(36).slice(2, 10))
   const [showPv, setShowPv] = useState(() => window.innerWidth > 1400)
@@ -47,14 +50,14 @@ export default function OrderEdit() {
     ])
     const base = Object.fromEntries(TEXT_FIELDS.map(k => [k, od[k] ?? '']))
     base.art_blocks = od.art_blocks || []
-    base.colors = Array.isArray(od.colors) ? od.colors.join('、') : (od.colors || '')
+    base.colors = Array.isArray(od.colors) ? od.colors : (od.colors ? String(od.colors).split(/[、,，]/) : [])
     let srcItems = it || [], srcCharges = ch || []
     // 歷史單沒有明細：從原始 Word 內容拆出規格、顏色、單價、費用
     if (od.is_legacy && !srcItems.length && od.legacy_text) {
       const p = parseLegacy(od.legacy_text)
       for (const k of ['size_w', 'size_h', 'thickness', 'material', 'accessory', 'back_mold', 'plating', 'packaging', 'main_mark', 'side_mark', 'shared_mold_of', 'remarks'])
         if (p[k] && !base[k]) base[k] = p[k]
-      if (p.colors.length) base.colors = p.colors.join('、')
+      if (p.colors.length) base.colors = p.colors
       if (p.qty_total) base.qty_total = p.qty_total
       srcItems = p.items
       srcCharges = [
@@ -64,7 +67,17 @@ export default function OrderEdit() {
       setSrcNote(`已從舊單 ${od.order_no} 的原始內容帶入規格、顏色、單價和費用，請核對後再存檔。`)
     } else setSrcNote(copy ? `已從 ${od.order_no} 帶入。` : '')
     setLegacyText(od.legacy_text || '')
-    originalPdfUrl(od.order_no).then(setPdfUrl)
+    const wurl = await originalDocxUrl(od.order_no)
+    setDocxUrl(wurl)
+    if (!wurl) originalPdfUrl(od.order_no).then(setPdfUrl)
+    // 續訂歷史單：把原始 Word 裡的產品圖抽出來放進圖稿區
+    if (copy && wurl && !(od.art_blocks || []).length) {
+      setSrcNote(n => (n || '') + ' 正在從原始 Word 抽出圖片…')
+      extractDocxImages(wurl, `drafts/${draftId}`).then(imgs => {
+        if (imgs.length) setO(cur => ({ ...cur, art_blocks: [...(cur.art_blocks || []), ...imgs] }))
+        setSrcNote(n => (n || '').replace(' 正在從原始 Word 抽出圖片…', imgs.length ? ` 已帶入 ${imgs.length} 張原始圖片，可在「圖稿及標示」換圖或刪除。` : ''))
+      }).catch(() => setSrcNote(n => (n || '').replace(' 正在從原始 Word 抽出圖片…', '')))
+    }
     if (copy) {
       Object.assign(base, {
         order_date: today(), due_date: '', status: 'ordered', reorder_of: od.order_no, customer_po: '', artwork_no: '',
@@ -165,7 +178,7 @@ export default function OrderEdit() {
     const sales = ref.staff.find(s => s.code === o.sales_code)
     const payload = {
       ...Object.fromEntries(TEXT_FIELDS.map(k => [k, o[k] === '' ? null : o[k]])),
-      colors: o.colors ? o.colors.split(/[、,，]/).map(s => s.trim()).filter(Boolean) : null,
+      colors: trimColors(o.colors),
       qty_total: o.qty_total ? Number(o.qty_total) : (calc.q || null),
       sales_id: sales?.id || null,
     }
@@ -209,7 +222,7 @@ export default function OrderEdit() {
   }
 
   const pvData = {
-    o: { ...o, order_no: orig?.order.order_no || '（存檔後自動產生）', colors: o.colors ? o.colors.split(/[、,，]/).map(x => x.trim()).filter(Boolean) : [],
+    o: { ...o, order_no: orig?.order.order_no || '（存檔後自動產生）', colors: o.colors || [],
       qty_total: o.qty_total || calc.q, revenue_usd: calc.rev, factory_total: calc.cost, is_legacy: false },
     items: items.map(x => ({ ...x, qty: Number(x.qty) || 0 })), charges: charges.map(c => ({ ...c, amount: Number(c.amount) || 0 })),
   }
@@ -244,7 +257,7 @@ export default function OrderEdit() {
             <label>交貨日期<input type="date" value={o.due_date || ''} onChange={set('due_date')} /></label>
             {id && <label>狀態<select value={o.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
             <label>客戶 PO#<input value={o.customer_po} onChange={set('customer_po')} placeholder={cust?.po_format || ''} /></label>
-            <label className="wide">LOGO / 品名<input value={o.logo} onChange={set('logo')} /></label>
+            <label className="wide">LOGO / 品名<AutoText value={o.logo} onChange={set('logo')} /></label>
             <label>續訂舊單<input value={o.reorder_of} onChange={set('reorder_of')} placeholder="JH-362-…" /></label>
             <label>共用舊模<input value={o.shared_mold_of} onChange={set('shared_mold_of')} /></label>
             <label>圖檔編號<input value={o.artwork_no} onChange={set('artwork_no')} placeholder="261227" /></label>
@@ -257,12 +270,17 @@ export default function OrderEdit() {
             <label>尺寸（寬）<input value={o.size_w} onChange={set('size_w')} placeholder="41mm" /></label>
             <label>尺寸（高）<input value={o.size_h} onChange={set('size_h')} placeholder="30mm" /></label>
             <label>厚度<input value={o.thickness} onChange={set('thickness')} placeholder="2.0mm" /></label>
-            <label className="wide">材質<input value={o.material} onChange={set('material')} placeholder="銅壓+假琺瑯" /></label>
-            <label className="wide">顏色（用、分隔）<input value={o.colors} onChange={set('colors')} placeholder="黑色、紅色 485、白色" /></label>
-            <label>配件<input value={o.accessory} onChange={set('accessory')} /></label>
-            <label>背模<input value={o.back_mold} onChange={set('back_mold')} /></label>
-            <label className="wide">電鍍<input value={o.plating} onChange={set('plating')} /></label>
-            <label className="wide">包裝<textarea rows="2" value={o.packaging} onChange={set('packaging')} /></label>
+            <label className="wide">材質<AutoText value={o.material} onChange={set('material')} placeholder={'銅壓+假琺瑯\n沖壓共用舊模 JH-362-…'} /></label>
+            <div className="wide">
+              <span className="flabel">顏色之說明（PANTONE / 色號）</span>
+              <div className="colorgrid">{Array.from({ length: 10 }, (_, i) => (
+                <label key={i} className="cg"><span>{i + 1}</span><input value={(o.colors || [])[i] || ''} onChange={e => { const c = [...(o.colors || [])]; while (c.length < 10) c.push(''); c[i] = e.target.value; setO({ ...o, colors: c }) }} /></label>))}
+              </div>
+            </div>
+            <label className="wide">配件<AutoText value={o.accessory} onChange={set('accessory')} placeholder={'久中安全別針\n(請做好保護措施, 別針不可壓壞)'} /></label>
+            <label className="wide">背模<AutoText value={o.back_mold} onChange={set('back_mold')} /></label>
+            <label className="wide">電鍍<AutoText value={o.plating} onChange={set('plating')} placeholder={'霧鎳 x 38\n(2026x1/2027x12/2028x20)'} /></label>
+            <label className="wide">包裝<AutoText value={o.packaging} onChange={set('packaging')} /></label>
             <label>製作數量<input type="number" value={o.qty_total} onChange={set('qty_total')} placeholder={calc.q || ''} /></label>
           </div>
         </div>
@@ -318,9 +336,9 @@ export default function OrderEdit() {
             <input list="methods" value={o.ship_terms} onChange={set('ship_terms')} />
             <datalist id="methods">{methods.map(m => <option key={m.id} value={m.label}>{m.use_count} 次</option>)}</datalist>
           </label>
-          <label className="wide">送貨地點<input value={o.delivery} onChange={set('delivery')} /></label>
-          <label className="wide">正嘜<textarea rows="2" value={o.main_mark} onChange={set('main_mark')} /></label>
-          <label className="wide">側嘜<textarea rows="2" value={o.side_mark} onChange={set('side_mark')} /></label>
+          <label className="wide">送貨地點<AutoText value={o.delivery} onChange={set('delivery')} /></label>
+          <label className="wide">正嘜<AutoText value={o.main_mark} onChange={set('main_mark')} /></label>
+          <label className="wide">側嘜<AutoText value={o.side_mark} onChange={set('side_mark')} /></label>
           <label className="wide">正嘜圖片（例：客戶的箱嘜標籤）
             <ImagePick path={o.main_mark_image || null} folder={`marks/${o.customer_code || 'x'}`} label="上傳正嘜圖" onChange={p => setO({ ...o, main_mark_image: p || '' })} />
           </label>
@@ -329,12 +347,14 @@ export default function OrderEdit() {
 
       <div className="card">
         <h3>圖稿及標示 <small>圖片、表格、文字會依順序排在訂購單上</small></h3>
-        <label className="wide">文字說明<textarea rows="2" value={o.remarks} onChange={set('remarks')} placeholder="例：改做噴印（白色要印出）" /></label>
+        <label className="wide">文字說明<AutoText value={o.remarks} onChange={set('remarks')} placeholder="例：改做噴印（白色要印出）" /></label>
         <ArtEditor blocks={o.art_blocks || []} onChange={bl => setO(cur => ({ ...cur, art_blocks: bl }))} folder={orig?.order.order_no || `drafts/${draftId}`} />
       </div>
 
-      {pdfUrl
-        ? <details className="card" open><summary>舊單原稿（含圖稿）</summary><iframe className="pdf" src={pdfUrl} title="舊單原稿" /></details>
+      {docxUrl
+        ? <details className="card"><summary>舊單原始 Word（參考用）</summary><DocxView url={docxUrl} height="70vh" /></details>
+        : pdfUrl
+        ? <details className="card"><summary>舊單原稿（參考用）</summary><iframe className="pdf" src={pdfUrl} title="舊單原稿" /></details>
         : legacyText && <details className="card"><summary>舊單原始內容（參考用）</summary><pre className="legacy">{legacyText}</pre></details>}
 
       </div>
@@ -348,4 +368,16 @@ export default function OrderEdit() {
       </div>
     </>
   )
+}
+
+// 多行輸入：按 Enter 換行，高度跟著內容自動長高
+function AutoText({ value, onChange, placeholder }) {
+  const lines = String(value || placeholder || '').split('\n').length
+  return <textarea className="autotext" rows={Math.max(1, Math.min(lines, 12))} value={value || ''} onChange={onChange} placeholder={placeholder} />
+}
+
+const trimColors = c => {
+  const a = [...(c || [])].map(x => (x || '').trim())
+  while (a.length && !a[a.length - 1]) a.pop()
+  return a.length ? a : null
 }
